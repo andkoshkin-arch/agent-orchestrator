@@ -173,6 +173,10 @@ func New(plugin claudePlugin, log *slog.Logger, onAuthRejected func()) ports.Cha
 			}
 			aliases.record(cfg.SessionID, models)
 			env := claudeACPLaunchEnv(cfg.Env, claudeBinary, cfg.Model, models)
+			if cfg.DataDir != "" {
+				// The packaged adapter keeps the context windows it learns here for later sessions.
+				env["AO_CLAUDE_CONTEXT_WINDOWS"] = filepath.Join(cfg.DataDir, "claude-context-windows.json")
+			}
 			return acpdriver.Launch{
 				Command: runtimeLaunch.command,
 				Args:    runtimeLaunch.args,

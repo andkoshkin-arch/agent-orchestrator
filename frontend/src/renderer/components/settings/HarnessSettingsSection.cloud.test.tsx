@@ -31,6 +31,9 @@ vi.mock("../../hooks/useProviderConnections", async (importOriginal) => {
 	return { ...actual, useProviderConnections: () => ({ data: providerConnections.value, isSuccess: true }) };
 });
 const deleteGitHubPAT = vi.hoisted(() => vi.fn(async (): Promise<void> => undefined));
+const listCloudAgents = vi.hoisted(() => vi.fn(async () => ({
+	agents: ["claude-code", "codex", "cursor", "opencode", "agy"].map((id) => ({ id, label: id, capabilities: [], availability: { available: true, installation: "not_applicable", authentication: "unknown", organizationPolicy: "not_applicable" } })),
+})));
 const listUserAgentModels = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({ models: [] })));
 vi.mock("../../hooks/useCloudCp", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../../hooks/useCloudCp")>();
@@ -38,7 +41,7 @@ vi.mock("../../hooks/useCloudCp", async (importOriginal) => {
 		...actual,
 		useCloudCp: (...args: Parameters<typeof actual.useCloudCp>) => {
 			const cp = actual.useCloudCp(...args);
-			return { ...cp, client: { ...cp.client, deleteGitHubPAT, listUserAgentModels } };
+			return { ...cp, ready: true, client: { ...cp.client, deleteGitHubPAT, listCloudAgents, listUserAgentModels } };
 		},
 	};
 });

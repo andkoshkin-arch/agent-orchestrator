@@ -60,10 +60,10 @@ function useNow(intervalMs: number): Date {
 	return now;
 }
 
-export function UsageView() {
+export function UsageView({ initialView }: { initialView?: "aoCloud" } = {}) {
 	const { t, i18n } = useTranslation();
-	const [tab, setTab] = useState<UsageTab>("spend");
-	const [selectedScope, setScope] = useState<UsageScope>("local");
+	const [tab, setTab] = useState<UsageTab>(initialView ?? "spend");
+	const [selectedScope, setScope] = useState<UsageScope>(initialView ? "cloud" : "local");
 	const showGlobalToast = useUiStore((state) => state.showGlobalToast);
 	const [unit, setUnit] = useState<UsageUnit>("cost");
 	const [days, setDays] = useState(7);

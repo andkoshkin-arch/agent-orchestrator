@@ -92,6 +92,7 @@ import type { CloudCpCreditLedger,
 	CloudCpCreateServiceKeyRequest,
 	CloudCpCreatedServiceKey,
 	CloudCpProviderConnectionResponse,
+	CloudCpAgentProfileEntry,
 	CloudCpProviderConnectionsResponse,
 	CloudCpGitHubReposResponse,
 	CloudCpStartGitHubInstallationResponse,
@@ -836,6 +837,8 @@ export interface CloudCpClient {
 	): Promise<CloudCpTerminalTicketResponse>;
 
 	listUserProviderConnections(options?: CloudCpRequestOptions): Promise<CloudCpProviderConnectionsResponse>;
+	/** The coding agents Cloud offers this organization. */
+	listCloudAgents(orgId: string, options?: CloudCpRequestOptions): Promise<{ agents: CloudCpAgentProfileEntry[] }>;
 	/** The models a new task for this agent runs with in this organization. 409 MODEL_CATALOG_UNAVAILABLE: none for this agent. */
 	listUserAgentModels(orgId: string, agent: CloudCpAgentProvider, options?: CloudCpRequestOptions): Promise<CloudCpChatModelsResponse>;
 	putUserAgentConnection(
@@ -1770,6 +1773,7 @@ export function createCloudCpClient(options: CloudCpClientOptions): CloudCpClien
 			}),
 
 		listUserProviderConnections: (o) => requestJson("GET", "/me/providers", { signal: o?.signal }),
+		listCloudAgents: (orgId, o) => requestJson("GET", `/orgs/${seg(orgId)}/agents`, { signal: o?.signal }),
 		listUserAgentModels: (orgId, agent, o) =>
 			requestJson("GET", `/orgs/${seg(orgId)}/providers/${seg(agent)}/models`, { signal: o?.signal }),
 		putUserAgentConnection: (agent, body, o) =>

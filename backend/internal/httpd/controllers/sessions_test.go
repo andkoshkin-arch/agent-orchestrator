@@ -6116,60 +6116,6 @@ func TestSessionsAPI_PreviewArtifactNamesResolvedPath(t *testing.T) {
 	}
 }
 
-func TestSessionsAPI_ListFiltersByBotAndParent(t *testing.T) {
-	svc := newFakeSessionService()
-	srv := newSessionTestServer(t, svc)
-
-	body, status, _ := doRequest(t, srv, "GET", "/api/v1/sessions?botId=bot-1&parentSessionId=home-1", "")
-	if status != http.StatusOK {
-		t.Fatalf("GET sessions = %d, want 200; body=%s", status, body)
-	}
-	if f := svc.lastListFilter; f.BotID != "bot-1" || f.ParentSessionID != "home-1" {
-		t.Fatalf("filter = %+v, want bot-1 / home-1", f)
-	}
-}
-
-// A bot's worker names only the session that starts it: no repos (it gets
-// every one of the bot's) and never a bot.
-func TestSessionsAPI_SpawnPassesBotParent(t *testing.T) {
-	svc := newFakeSessionService()
-	srv := newSessionTestServer(t, svc)
-
-	body, status, _ := doRequest(t, srv, http.MethodPost, "/api/v1/sessions",
-		`{"kind":"worker","parentSessionId":"home-1","prompt":"ship it"}`)
-	if status != http.StatusCreated {
-		t.Fatalf("spawn = %d, want 201; body=%s", status, body)
-	}
-	got := svc.lastSpawn
-	if got.ParentSessionID != "home-1" || got.Prompt == "" {
-		t.Fatalf("spawn config = %+v, want parent home-1", got)
-	}
-	if got.BotID != "" {
-		t.Fatalf("spawn config BotID = %q; the API never names a bot", got.BotID)
-	}
-}
-
-func TestSessionsAPI_SessionCarriesBotAndParent(t *testing.T) {
-	svc := newFakeSessionService()
-	sess := svc.sessions["ao-1"]
-	sess.BotID = "bot-1"
-	sess.ParentSessionID = "home-1"
-	sess.BotRepoID = "repo-1"
-	svc.sessions["ao-1"] = sess
-	srv := newSessionTestServer(t, svc)
-
-	body, status, _ := doRequest(t, srv, "GET", "/api/v1/sessions/ao-1", "")
-	if status != http.StatusOK {
-		t.Fatalf("GET session = %d, want 200; body=%s", status, body)
-	}
-	if !strings.Contains(string(body), `"botId":"bot-1"`) || !strings.Contains(string(body), `"parentSessionId":"home-1"`) {
-		t.Fatalf("session body lacks botId/parentSessionId: %s", body)
-	}
-	if strings.Contains(string(body), "repo-1") {
-		t.Fatalf("session body exposes the bot repo id: %s", body)
-	}
-}
-
 // `notes.txt ` and `notes.txt` are different files. A trimmed read handed the
 // editor the sibling's content and fingerprint, so the next save was stale.
 func TestSessionsAPI_FileReadsKeepBoundarySpacesInPath(t *testing.T) {
@@ -6205,5 +6151,22 @@ func TestSessionsAPI_FileRevisionKeepsBoundarySpacesInPath(t *testing.T) {
 	}
 	if svc.workspaceRevisionPath != "notes.txt " {
 		t.Fatalf("revision read %q, want %q", svc.workspaceRevisionPath, "notes.txt ")
+	}
+}
+
+// Bots are retired: their list filters are refused, never ignored, so an old
+// client cannot mistake every session for one bot's.
+func TestSessionsAPI_ListRefusesRetiredBotFilters(t *testing.T) {
+	svc := newFakeSessionService()
+	srv := newSessionTestServer(t, svc)
+
+	for _, query := range []string{"botId=bot-1", "parentSessionId=home-1"} {
+		body, status, _ := doRequest(t, srv, "GET", "/api/v1/sessions?"+query, "")
+		if status != http.StatusBadRequest || !strings.Contains(string(body), "no longer supported") {
+			t.Fatalf("GET sessions?%s = %d %s, want 400 naming the retired filter", query, status, body)
+		}
+	}
+	if _, status, _ := doRequest(t, srv, "GET", "/api/v1/sessions?project=ao", ""); status != http.StatusOK {
+		t.Fatalf("GET sessions?project=ao = %d, want 200", status)
 	}
 }

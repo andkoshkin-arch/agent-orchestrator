@@ -335,6 +335,14 @@ type sessionLifecycleMessenger struct {
 	sessionLifecycle
 }
 
+func (m sessionLifecycleMessenger) SendChatBound(ctx context.Context, id domain.SessionID, owner domain.SessionControllerOwner, message string) error {
+	target, ok := m.sessionLifecycle.(ports.ChatBoundMessenger)
+	if !ok {
+		return errors.New("Chat-bound lifecycle transport unavailable")
+	}
+	return target.SendChatBound(ctx, id, owner, message)
+}
+
 func (m sessionLifecycleMessenger) Send(ctx context.Context, id domain.SessionID, message string) error {
 	if clientMessageID := ports.ClientMessageIDFromContext(ctx); clientMessageID != "" {
 		return m.SendWithClientMessageID(ctx, id, message, clientMessageID)
@@ -667,6 +675,17 @@ func (m *modeAwareMessenger) Send(ctx context.Context, id domain.SessionID, mess
 		return errors.Errorf("mode-aware lifecycle messenger bound without a target")
 	}
 	return target.Send(ctx, id, message)
+}
+
+func (m *modeAwareMessenger) SendChatBound(ctx context.Context, id domain.SessionID, owner domain.SessionControllerOwner, message string) error {
+	m.mu.RLock()
+	target := m.target
+	m.mu.RUnlock()
+	bound, ok := target.(ports.ChatBoundMessenger)
+	if !ok {
+		return errors.New("Chat-bound target unavailable")
+	}
+	return bound.SendChatBound(ctx, id, owner, message)
 }
 
 // buildAgentRegistry returns a registry populated with the agent adapters the

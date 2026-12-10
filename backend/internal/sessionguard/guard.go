@@ -487,6 +487,26 @@ func (g *Guard) sendAdmittedChecked(ctx context.Context, id domain.SessionID, ms
 	if rec.Harness == domain.HarnessTau && msg != "" {
 		msg = "\x1b[200~" + msg + "\x1b[201~"
 	}
+	if owner, bound := ports.ChatDeliveryBindingFromContext(ctx); bound {
+		current, found, err := g.store.GetSession(ctx, id)
+		if err != nil {
+			return SuppressedUnknown, err
+		}
+		if !found || !ports.ValidChatDeliveryBinding(owner) || current.ControllerOwner() != owner {
+			return SuppressedInputGated, nil
+		}
+		if outcome, deny := g.refuseNudge(current); deny {
+			return outcome, nil
+		}
+		transport, capable := g.messenger.(ports.ChatBoundMessenger)
+		if !capable {
+			return SuppressedUnknown, errors.New("Chat-bound transport unavailable; no terminal fallback")
+		}
+		if err := transport.SendChatBound(ctx, id, owner, msg); err != nil {
+			return Sent, fmt.Errorf("guard %s: bound Chat send: %w", id, err)
+		}
+		return Sent, nil
+	}
 	if err := g.messenger.Send(ctx, id, msg); err != nil {
 		return Sent, fmt.Errorf("guard %s: send: %w", id, err)
 	}

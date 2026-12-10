@@ -1165,7 +1165,19 @@ func (m *Manager) sendOnce(ctx context.Context, id domain.SessionID, prURL, key,
 	if err != nil {
 		return sendOnceAccounted, err
 	}
-	if chat, ok := m.store.(reviewNoticeChatStore); ok && (strings.HasPrefix(key, "comment:") || strings.HasPrefix(key, "administrative-decision:")) {
+	if strings.HasPrefix(key, "administrative-decision:") {
+		owner, bound := ports.ChatDeliveryBindingFromContext(ctx)
+		rec, found, err := m.store.GetSession(ctx, id)
+		if err != nil {
+			return sendOnceSuppressed, err
+		}
+		chat, supported := m.store.(reviewNoticeChatStore)
+		if !found || !bound || !supported || !ports.ValidChatDeliveryBinding(owner) || rec.ControllerOwner() != owner {
+			return sendOnceSuppressed, nil
+		}
+		return m.sendChatReviewFeedback(ctx, chat, id, prURL, key, sig, msg, maxAttempts)
+	}
+	if chat, ok := m.store.(reviewNoticeChatStore); ok && strings.HasPrefix(key, "comment:") {
 		rec, found, err := m.store.GetSession(ctx, id)
 		if err != nil {
 			return sendOnceSuppressed, err

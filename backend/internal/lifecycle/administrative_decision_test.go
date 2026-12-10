@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
@@ -28,6 +29,13 @@ func (r *administrativeFixtureReader) ReadAdministrativeDecisionSnapshot(context
 }
 
 type administrativeInputStopped struct{}
+
+func (r *chatRelay) SendChatBound(ctx context.Context, id domain.SessionID, _ domain.SessionControllerOwner, body string) error {
+	return r.Send(ctx, id, body)
+}
+func (r *administrativeCapturingRelay) SendChatBound(ctx context.Context, id domain.SessionID, _ domain.SessionControllerOwner, body string) error {
+	return r.Send(ctx, id, body)
+}
 
 type administrativeCapturingRelay struct {
 	*chatRelay
@@ -133,17 +141,20 @@ func administrativeFixture(t *testing.T) (*Manager, *chatNoticeStore, *chatRelay
 	rec := st.sessions["w-1"]
 	delete(st.sessions, "w-1")
 	rec.ID = c.SessionID
+	rec.Harness = domain.HarnessCodex
+	rec.Metadata.ProviderConversationID = "existing-provider"
+	rec.Metadata.ControllerGeneration = "existing-generation"
 	rec.ProjectID = domain.ProjectID(c.ProjectID)
 	st.sessions[c.SessionID] = rec
 	st.prs[c.SessionID] = []domain.PullRequest{{URL: c.PRURL, SessionID: c.SessionID, HeadSHA: c.HeadSHA, BaseSHA: c.BaseSHA}}
 	body := administrativeEnvelopeBytes(approvedAdministrativeEnvelope(c, hash))
-	comment := domain.PullRequestConversationComment{ID: "IC_REAL_FUTURE_FIXTURE_ONLY", URL: c.PRURL + "#issuecomment-90001", Author: "andkoshkin-arch", Body: body}
+	comment := domain.PullRequestConversationComment{ID: "IC_REAL_FUTURE_FIXTURE_ONLY", URL: c.PRURL + "#issuecomment-90001", Author: "andkoshkin-arch", Body: body, CreatedAt: time.Date(2026, 12, 10, 19, 59, 0, 0, time.UTC)}
 	o := ports.SCMObservation{Fetched: true, Provider: "github", Host: "github.com", Repo: "andkoshkin-arch/Impetus", PR: ports.SCMPRObservation{URL: c.PRURL, Number: 332, HeadSHA: c.HeadSHA, BaseSHA: c.BaseSHA, Details: &domain.PullRequestDetails{Conversation: []domain.PullRequestConversationComment{comment}}}}
 	r := &administrativeFixtureReader{snapshot: ports.AdministrativeDecisionSnapshot{HeadSHA: c.HeadSHA, BaseSHA: c.BaseSHA, Comments: map[string]ports.AdministrativeDecisionComment{}}}
 	for _, p := range []administrativeSourcePin{c.Source, c.Task, c.Authority} {
-		r.snapshot.Comments[p.ID] = ports.AdministrativeDecisionComment{ID: p.ID, URL: p.URL, IssueURL: p.IssueURL, Body: p.Body}
+		r.snapshot.Comments[p.ID] = ports.AdministrativeDecisionComment{ID: p.ID, URL: p.URL, IssueURL: p.IssueURL, Body: p.Body, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, EditMetadataKnown: true}
 	}
-	r.snapshot.Comments["90001"] = ports.AdministrativeDecisionComment{ID: "90001", NodeID: comment.ID, URL: comment.URL, IssueURL: "https://api.github.com/repos/andkoshkin-arch/Impetus/issues/332", Body: body}
+	r.snapshot.Comments["90001"] = ports.AdministrativeDecisionComment{ID: "90001", NodeID: comment.ID, URL: comment.URL, IssueURL: "https://api.github.com/repos/andkoshkin-arch/Impetus/issues/332", Body: body, CreatedAt: "2026-12-10T19:59:00Z", UpdatedAt: "2026-12-10T19:59:00Z", EditMetadataKnown: true}
 	m.SetAdministrativeDecisionReader(r)
 	return m, st, relay, r, o, c, hash
 }

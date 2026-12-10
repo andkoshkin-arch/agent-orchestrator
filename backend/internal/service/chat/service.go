@@ -3155,6 +3155,9 @@ func (s *Service) relayChatTurn(
 		if err != nil {
 			return "", err
 		}
+		if owner, bound := ports.ChatDeliveryBindingFromContext(ctx); bound && (!ports.ValidChatDeliveryBinding(owner) || record.ControllerOwner() != owner) {
+			return "", errors.New("Chat provider binding changed before relay")
+		}
 		restarting, writerErr := s.checkOtherWriter(ctx, record)
 		if writerErr != nil {
 			if found, err := s.sentMessageRetry(ctx, id, msg); found || err != nil {

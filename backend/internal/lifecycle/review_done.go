@@ -292,7 +292,7 @@ func chatReviewFeedbackState(ctx context.Context, chat reviewNoticeChatStore, id
 	if strings.HasPrefix(key, "administrative-decision:") {
 		// A user removing an unstarted item consumes the operation, but is
 		// never evidence that this administrative decision reached the model.
-		delivered = found && (started || turn == domain.TurnStateRunning || turn == domain.TurnStateCompleted || turn == domain.TurnStateRecovered)
+		delivered = found && started
 	}
 	return delivered, found && !delivered && turn == domain.TurnStateQueued, err
 }

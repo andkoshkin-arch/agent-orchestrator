@@ -17,6 +17,14 @@ func TestAdministrativeSnapshotFreshFullSourcesAndPRBinding(t *testing.T) {
 	calls := []string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.URL.Path)
+		if r.URL.Path == "/graphql" {
+			nodes := []map[string]any{}
+			for _, id := range []string{"1", "2", "3", "4"} {
+				nodes = append(nodes, map[string]any{"id": "NODE" + id, "body": body, "url": "https://github.com/o/r/issues/331#issuecomment-" + id, "createdAt": "2026-12-10T19:00:00Z", "updatedAt": "2026-12-10T19:00:00Z", "lastEditedAt": nil})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"nodes": nodes}})
+			return
+		}
 		if r.Method != http.MethodGet || r.Header.Get("If-None-Match") != "" {
 			t.Error("source read must be a fresh GET")
 		}
@@ -27,10 +35,10 @@ func TestAdministrativeSnapshotFreshFullSourcesAndPRBinding(t *testing.T) {
 		}
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
 		var numeric json.Number = json.Number(id)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": numeric, "node_id": "NODE" + id, "html_url": "https://github.com/o/r/issues/331#issuecomment-" + id, "issue_url": "https://api.github.com/repos/o/r/issues/331", "body": body})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": numeric, "node_id": "NODE" + id, "html_url": "https://github.com/o/r/issues/331#issuecomment-" + id, "issue_url": "https://api.github.com/repos/o/r/issues/331", "body": body, "created_at": "2026-12-10T19:00:00Z", "updated_at": "2026-12-10T19:00:00Z"})
 	}))
 	defer srv.Close()
-	p := &Provider{client: NewClient(ClientOptions{HTTPClient: srv.Client(), RESTBase: srv.URL})}
+	p := &Provider{client: NewClient(ClientOptions{HTTPClient: srv.Client(), RESTBase: srv.URL, GraphQLURL: srv.URL + "/graphql"})}
 	ref := ports.SCMPRRef{Repo: ports.SCMRepo{Provider: "github", Host: "github.com", Owner: "o", Name: "r"}, Number: 332}
 	ids := []string{"1", "2", "3", "4"}
 	first, err := p.ReadAdministrativeDecisionSnapshot(context.Background(), ref, ids)
@@ -49,7 +57,7 @@ func TestAdministrativeSnapshotFreshFullSourcesAndPRBinding(t *testing.T) {
 	if second.Comments["1"].Body != "edited" || second.HeadSHA != "new-head" {
 		t.Fatal("cached authority/head replayed")
 	}
-	if len(calls) != 10 || calls[4] != "/repos/o/r/pulls/332" || calls[9] != "/repos/o/r/pulls/332" {
+	if len(calls) != 12 || calls[5] != "/repos/o/r/pulls/332" || calls[11] != "/repos/o/r/pulls/332" || !second.Comments["1"].EditMetadataKnown {
 		t.Fatalf("PR must be read last: %v", calls)
 	}
 }
@@ -77,7 +85,7 @@ func TestAdministrativeSnapshotRejectsUnavailableOrInconsistentSource(t *testing
 				_ = json.NewEncoder(w).Encode(map[string]any{"id": json.Number(id), "body": "full source"})
 			}))
 			defer srv.Close()
-			p := &Provider{client: NewClient(ClientOptions{HTTPClient: srv.Client(), RESTBase: srv.URL})}
+			p := &Provider{client: NewClient(ClientOptions{HTTPClient: srv.Client(), RESTBase: srv.URL, GraphQLURL: srv.URL + "/graphql"})}
 			ref := ports.SCMPRRef{Repo: ports.SCMRepo{Provider: "github", Host: "github.com", Owner: "o", Name: "r"}, Number: 332}
 			if _, err := p.ReadAdministrativeDecisionSnapshot(context.Background(), ref, []string{"1", "2", "3", "4"}); err == nil {
 				t.Fatal("inconsistent source accepted")

@@ -51,8 +51,17 @@ Through the existing GitHub client, each candidate re-reads the exact source,
 task, owner record and actual envelope without compatibility-cache replay,
 then reads the current PR head/base last. Deleted, edited, missing or mismatched
 objects refuse enqueue. The observation and durable ownership must both match.
+Created/updated timestamps are pinned for the three approved originals and must
+be present, parseable and unchanged. Fresh GraphQL metadata must report
+`lastEditedAt: null` for all originals and the envelope; this also rejects
+edit-and-restore within the timestamp's displayed second. Missing edit metadata
+fails closed. The actual three originals were checked through the existing API.
 The existing guard rechecks liveness, permission and input admission immediately
 before enqueue. No new listener, credential, service or dispatcher is added.
+Administrative sends carry the exact controller/provider binding through an
+explicit Chat-only messenger capability and the shared input lease. The final
+guard, native sender and Chat service recheck it; they cannot enter the generic
+terminal send or interface-transition outbox on a late mode/provider change.
 
 The key is `administrative-decision:<PRURL>:<SID>:<canonicalSourceID>` so the
 existing PR-scoped durable reaction payload preserves it across restarts.
@@ -64,6 +73,8 @@ The existing durable PR reaction state and Chat turn store survive restart.
 The SCM acknowledgement cursor stays pending until actual Chat start, including
 after a permission deferral; existing CI/review reactions run first and self-dedup.
 Cancelled without start consumes the operation without being labelled delivered.
+Only the durable actual-start fact settles administrative delivery; a recovered
+or completed state without that fact is insufficient.
 An actual worker receipt remains a separate required E2E observation.
 
 ## Checks and installation review gate

@@ -29,11 +29,14 @@ const administrativeEnvelopePrefix = "INC_ADMINISTRATIVE_DECISION_V1\n"
 var errAdministrativeDecisionPending = errors.New("administrative decision not started; retain SCM cursor and reconcile same operation")
 
 type administrativeSourcePin struct {
-	ID       string `json:"id"`
-	URL      string `json:"url"`
-	IssueURL string `json:"issue_url"`
-	SHA256   string `json:"sha256"`
-	Body     string `json:"body"`
+	ID           string  `json:"id"`
+	URL          string  `json:"url"`
+	IssueURL     string  `json:"issue_url"`
+	SHA256       string  `json:"sha256"`
+	Body         string  `json:"body"`
+	CreatedAt    string  `json:"created_at"`
+	UpdatedAt    string  `json:"updated_at"`
+	LastEditedAt *string `json:"last_edited_at"`
 }
 
 type administrativeContract struct {
@@ -70,11 +73,20 @@ func administrativePolicy() (administrativeContract, string, error) {
 		return c, "", fmt.Errorf("invalid administrative decision allowlist")
 	}
 	for _, pin := range []administrativeSourcePin{c.Source, c.Task, c.Authority} {
-		if pin.ID == "" || pin.URL == "" || pin.IssueURL == "" || pin.Body == "" || administrativeSHA(pin.Body) != pin.SHA256 {
+		if pin.ID == "" || pin.URL == "" || pin.IssueURL == "" || pin.Body == "" || administrativeSHA(pin.Body) != pin.SHA256 || !administrativeUnedited(pin.CreatedAt, pin.UpdatedAt) || pin.LastEditedAt != nil {
 			return c, "", fmt.Errorf("invalid administrative decision source pin")
 		}
 	}
 	return c, fmt.Sprintf("%x", sha256.Sum256(administrativeAllowlistJSON)), nil
+}
+
+func administrativeUnedited(created, updated string) bool {
+	c, err := time.Parse(time.RFC3339Nano, created)
+	if err != nil || c.IsZero() {
+		return false
+	}
+	u, err := time.Parse(time.RFC3339Nano, updated)
+	return err == nil && !u.IsZero() && c.Equal(u)
 }
 
 func parseAdministrativeEnvelope(body string, c administrativeContract, contractSHA string) (administrativeEnvelope, bool) {
@@ -155,7 +167,7 @@ func (m *Manager) applyAdministrativeDecision(ctx context.Context, id domain.Ses
 		// An actual approved envelope must not be acknowledged and forgotten
 		// while permission/STOP/controller readiness prevents its delivery.
 		// The observer already retains its cursor on lifecycle errors.
-		if string(rec.ProjectID) != c.ProjectID || rec.IsTerminated || rec.Activity.State == domain.ActivityExited || rec.Activity.State.NeedsInput() || domain.NormalizeSessionMode(rec.Mode) != domain.SessionModeChat || m.guard == nil || reader == nil {
+		if string(rec.ProjectID) != c.ProjectID || rec.Harness != domain.HarnessCodex || !ports.ValidChatDeliveryBinding(rec.ControllerOwner()) || rec.IsTerminated || rec.Activity.State == domain.ActivityExited || rec.Activity.State.NeedsInput() || domain.NormalizeSessionMode(rec.Mode) != domain.SessionModeChat || m.guard == nil || reader == nil {
 			return errAdministrativeDecisionPending
 		}
 		if _, ok := m.store.(reviewNoticeChatStore); !ok {
@@ -177,12 +189,12 @@ func (m *Manager) applyAdministrativeDecision(ctx context.Context, id domain.Ses
 		}
 		for _, pin := range []administrativeSourcePin{c.Source, c.Task, c.Authority} {
 			actual, found := snapshot.Comments[pin.ID]
-			if !found || actual.ID != pin.ID || actual.URL != pin.URL || actual.IssueURL != pin.IssueURL || actual.Body != pin.Body || administrativeSHA(actual.Body) != pin.SHA256 {
+			if !found || actual.ID != pin.ID || actual.URL != pin.URL || actual.IssueURL != pin.IssueURL || actual.Body != pin.Body || administrativeSHA(actual.Body) != pin.SHA256 || actual.CreatedAt != pin.CreatedAt || actual.UpdatedAt != pin.UpdatedAt || !administrativeUnedited(actual.CreatedAt, actual.UpdatedAt) || !actual.EditMetadataKnown || actual.LastEditedAt != nil {
 				return fmt.Errorf("administrative decision: source/authority mismatch for %s", pin.ID)
 			}
 		}
 		actual, found := snapshot.Comments[envelopeID]
-		if !found || actual.NodeID != comment.ID || actual.ID != envelopeID || actual.URL != comment.URL || actual.IssueURL != "https://api.github.com/repos/andkoshkin-arch/Impetus/issues/332" || actual.Body != comment.Body {
+		if !found || actual.NodeID != comment.ID || actual.ID != envelopeID || actual.URL != comment.URL || actual.IssueURL != "https://api.github.com/repos/andkoshkin-arch/Impetus/issues/332" || actual.Body != comment.Body || !administrativeUnedited(actual.CreatedAt, actual.UpdatedAt) || !actual.EditMetadataKnown || actual.LastEditedAt != nil {
 			return fmt.Errorf("administrative decision: envelope changed")
 		}
 		// Native ownership may have changed during the provider reads.
@@ -196,7 +208,7 @@ func (m *Manager) applyAdministrativeDecision(ctx context.Context, id domain.Ses
 		msg := fmt.Sprintf("INC administrative decision — exact owner-approved diagnostic delivery.\nOperation: %s\nEnvelope: %s\nCanonical source: %s\nSource task: %s\nOwner record: %s\nContract SHA256: %s\nSource body SHA256: %s\nTarget session: %s\nExpected PR head/base: %s / %s\n\nValidate these bindings and record actual UTC/monotonic receipt through the accepted writer. The useful action is safe validation and a durable diagnostic receipt ONLY. Do not automatically resume product task7590298014, Prod or BDP. No new permission, session or retry handle is created.\n\nComplete immutable canonical source body follows:\n%s", reviewFeedbackClientID(key, contractSHA, 0), comment.URL, c.Source.URL, c.Task.ID, c.Authority.URL, contractSHA, c.Source.SHA256, id, c.HeadSHA, c.BaseSHA, c.Source.Body)
 		// maxAttempts=1: settle the same durable Chat operation after UNKNOWN,
 		// failure or restart; never manufacture a second operation/retry ID.
-		outcome, err := m.sendOnce(ctx, id, c.PRURL, key, contractSHA, msg, 1, false)
+		outcome, err := m.sendOnce(ports.WithChatDeliveryBinding(ctx, rec.ControllerOwner()), id, c.PRURL, key, contractSHA, msg, 1, false)
 		slog.Default().InfoContext(ctx, "administrative decision reconciled", "session", id, "source", c.Source.ID, "envelope", envelopeID, "operation", reviewFeedbackClientID(key, contractSHA, 0), "outcome", outcome, "err", err)
 		if err == nil && outcome == sendOnceSuppressed {
 			return errAdministrativeDecisionPending

@@ -30,6 +30,7 @@ func startSCMObserver(ctx context.Context, store *sqlite.Store, lcm *lifecycle.M
 		logSCMProviderDisabled(logger, "github", ghErr)
 	} else {
 		named = append(named, scmmulti.NamedProvider{Key: "github", Provider: ghProvider})
+		lcm.SetAdministrativeDecisionReader(ghProvider)
 	}
 
 	glProvider, glErr := newGitLabSCMProvider(gitlabCfg, logger)

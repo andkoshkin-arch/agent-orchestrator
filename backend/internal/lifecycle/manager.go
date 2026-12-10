@@ -261,6 +261,9 @@ type Manager struct {
 	// reviewThreads is late-bound because the SCM observer itself depends on
 	// this lifecycle reducer. Nil relays review feedback from the stored threads.
 	reviewThreads reviewThreadReader
+	// administrativeDecisions is fail-closed when absent. Only the reviewed
+	// finite allowlist in administrative_decision_allowlist.json can use it.
+	administrativeDecisions ports.AdministrativeDecisionReader
 	// usageFinalizer is late-bound because the usage pipeline is optional. It
 	// receives terminal intent before is_terminated makes the session ineligible
 	// for normal source discovery.

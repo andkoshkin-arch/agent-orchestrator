@@ -278,12 +278,22 @@ func (m *Manager) StartReviewDoneSweep(ctx context.Context, interval time.Durati
 }
 
 func reviewFeedbackClientID(key, sig string, attempt int) string {
+	if strings.HasPrefix(key, "administrative-decision:") {
+		// One stable operation. The administrative caller permits one attempt;
+		// unknown/queued outcomes are reconciled, never retried under a new ID.
+		return fmt.Sprintf("administrative-decision:%x", sha256.Sum256([]byte(key+"\x00"+sig)))
+	}
 	return fmt.Sprintf("review-feedback:%x:%d", sha256.Sum256([]byte(key+"\x00"+sig)), attempt)
 }
 
 func chatReviewFeedbackState(ctx context.Context, chat reviewNoticeChatStore, id domain.SessionID, key, sig string, attempt int) (delivered, queued bool, err error) {
 	turn, _, started, found, err := chat.ReviewNoticeChatDelivery(ctx, id, reviewFeedbackClientID(key, sig, attempt))
 	delivered = found && (started || turn == domain.TurnStateRunning || turn == domain.TurnStateCompleted || turn == domain.TurnStateRecovered || turn == domain.TurnStateCancelled)
+	if strings.HasPrefix(key, "administrative-decision:") {
+		// A user removing an unstarted item consumes the operation, but is
+		// never evidence that this administrative decision reached the model.
+		delivered = found && started
+	}
 	return delivered, found && !delivered && turn == domain.TurnStateQueued, err
 }
 
@@ -297,6 +307,46 @@ func (m *Manager) sendChatReviewFeedback(ctx context.Context, chat reviewNoticeC
 	m.react.mu.Lock()
 	attempts, seen := m.react.attempts[key], m.react.seen[key]
 	m.react.mu.Unlock()
+	if strings.HasPrefix(key, "administrative-decision:") {
+		if seen == sig {
+			// This namespace records seen only after actual Chat start, never
+			// for a cancelled/queued item. Retain that durable proof if the
+			// conversation's old turn rows are later pruned.
+			return sendOnceAccounted, nil
+		}
+		// Recover even when the daemon stopped after enqueue but before the
+		// reaction signature commit. Read the SAME operation before any send.
+		turn, failure, _, found, err := chat.ReviewNoticeChatDelivery(ctx, id, reviewFeedbackClientID(key, sig, 0))
+		if err != nil {
+			return sendOnceSuppressed, err
+		}
+		if found {
+			delivered, queued, err := chatReviewFeedbackState(ctx, chat, id, key, sig, 0)
+			if err != nil {
+				return sendOnceSuppressed, err
+			}
+			m.react.mu.Lock()
+			m.react.attempts[key] = 1
+			if delivered {
+				m.react.seen[key] = sig
+			}
+			err = m.persistPRSignaturesLocked(ctx, prURL)
+			m.react.mu.Unlock()
+			if err != nil {
+				return sendOnceSuppressed, err
+			}
+			if delivered {
+				return sendOnceAccounted, nil
+			}
+			if queued {
+				return sendOnceSuppressed, nil
+			}
+			return sendOnceSuppressed, fmt.Errorf("administrative decision operation not started (%s): %s; reconcile same operation, no retry", turn, failure)
+		}
+		if attempts > 0 {
+			return sendOnceSuppressed, fmt.Errorf("administrative decision operation delivery unknown; reconcile same operation, no retry")
+		}
+	}
 	if attempts > 0 {
 		delivered, queued, err := chatReviewFeedbackState(ctx, chat, id, key, sig, attempts-1)
 		if err != nil || queued {

@@ -7177,5 +7177,16 @@
 	"chat.path.openDefaultApp": "Open in default app",
 	"files.openInDefaultApp": "Open in default app",
 	"files.defaultApp.executableRevealed": "Revealed in {{name}} — executable files aren't opened automatically.",
-	"files.defaultApp.openFailed": "Could not open file in default app"
+	"files.defaultApp.openFailed": "Could not open file in default app",
+	"settings.connectors.cloud.title": "Cloud sessions",
+	"settings.connectors.cloud.use": "Use in Cloud sessions",
+	"settings.connectors.cloud.useBody": "Sends these connectors with their sign-ins and values to Orchestrator Cloud for the sessions you start. People you share a session with can use their tools but never see the values.",
+	"settings.connectors.cloud.unavailable.local_command": "Not in Cloud: runs a program from this computer; only npx packages run in Cloud",
+	"settings.connectors.cloud.unavailable.local_address": "Not in Cloud: its address is on this computer or network",
+	"settings.connectors.cloud.unavailable.project_scoped": "Not in Cloud: limited to one local project",
+	"settings.connectors.cloud.unavailable.signin_missing": "Not in Cloud: sign in first",
+	"settings.connectors.cloud.unavailable.signin_expired": "Not in Cloud: the sign-in expired; AO renews it while it is open",
+	"chat.connectors.cloudOwner": "Connectors of the person who started this session",
+	"chat.connectors.cloudInUse": "In use",
+	"chat.connectors.cloudUnavailable": "Not in Cloud"
 }

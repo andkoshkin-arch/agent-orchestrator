@@ -7430,5 +7430,16 @@
 	"chat.path.openDefaultApp": "Ouvrir dans l'app par défaut",
 	"files.openInDefaultApp": "Ouvrir dans l'app par défaut",
 	"files.defaultApp.executableRevealed": "Affiché dans {{name}} — les fichiers exécutables ne s'ouvrent pas automatiquement.",
-	"files.defaultApp.openFailed": "Impossible d'ouvrir le fichier dans l'app par défaut"
+	"files.defaultApp.openFailed": "Impossible d'ouvrir le fichier dans l'app par défaut",
+	"settings.connectors.cloud.title": "Sessions Cloud",
+	"settings.connectors.cloud.use": "Utiliser dans les sessions Cloud",
+	"settings.connectors.cloud.useBody": "Envoie ces connecteurs, avec leurs connexions et leurs valeurs, à Orchestrator Cloud pour les sessions que vous lancez. Les personnes avec qui vous partagez une session peuvent utiliser leurs outils sans jamais voir les valeurs.",
+	"settings.connectors.cloud.unavailable.local_command": "Pas dans le Cloud : lance un programme de cet ordinateur ; seuls les paquets npx tournent dans le Cloud",
+	"settings.connectors.cloud.unavailable.local_address": "Pas dans le Cloud : son adresse est sur cet ordinateur ou ce réseau",
+	"settings.connectors.cloud.unavailable.project_scoped": "Pas dans le Cloud : limité à un projet local",
+	"settings.connectors.cloud.unavailable.signin_missing": "Pas dans le Cloud : connectez-vous d'abord",
+	"settings.connectors.cloud.unavailable.signin_expired": "Pas dans le Cloud : la connexion a expiré ; AO la renouvelle tant qu'il est ouvert",
+	"chat.connectors.cloudOwner": "Connecteurs de la personne qui a lancé cette session",
+	"chat.connectors.cloudInUse": "Utilisé",
+	"chat.connectors.cloudUnavailable": "Pas dans le Cloud"
 }

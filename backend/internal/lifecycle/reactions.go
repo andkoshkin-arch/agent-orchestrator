@@ -585,6 +585,12 @@ func (m *Manager) ApplySCMObservation(ctx context.Context, id domain.SessionID, 
 	if err := m.applyPRObservation(ctx, id, scmToPRObservation(o), &o); err != nil {
 		return err
 	}
+	// Administrative Conversation envelopes are a separate finite contract,
+	// never review findings. Their failure cannot suppress existing CI/review.
+	administrativeErr := m.applyAdministrativeDecision(ctx, id, o)
+	if administrativeErr != nil {
+		slog.Default().WarnContext(ctx, "administrative decision deferred", "session", id, "err", administrativeErr)
+	}
 	ready, err := m.scmObservationReadyToMerge(ctx, o)
 	if err != nil {
 		return err
@@ -595,7 +601,10 @@ func (m *Manager) ApplySCMObservation(ctx context.Context, id domain.SessionID, 
 	}
 	m.emitNotification(ctx, intent)
 	m.resolveNotifications(ctx, readyToMergeResolutions(id, o, ready, m.clock())...)
-	return nil
+	// Retain the observer's durable acknowledgement cursor until the same
+	// administrative operation actually starts. Unchanged future polls must
+	// still reconcile a queued/guarded operation. CI/review ran first above.
+	return administrativeErr
 }
 
 // readyToMergeResolutions reports the ready-to-merge notification this
@@ -1156,7 +1165,7 @@ func (m *Manager) sendOnce(ctx context.Context, id domain.SessionID, prURL, key,
 	if err != nil {
 		return sendOnceAccounted, err
 	}
-	if chat, ok := m.store.(reviewNoticeChatStore); ok && strings.HasPrefix(key, "comment:") {
+	if chat, ok := m.store.(reviewNoticeChatStore); ok && (strings.HasPrefix(key, "comment:") || strings.HasPrefix(key, "administrative-decision:")) {
 		rec, found, err := m.store.GetSession(ctx, id)
 		if err != nil {
 			return sendOnceSuppressed, err
